@@ -4,19 +4,11 @@
   --flyout-bg: var(--fg-color, #ffffff);
   --flyout-shadow: 0 0 20px rgba(0, 0, 0, 0.15);
   --flyout-z-index: 1050;
-  --flyout-push-z-index: 999;
+  /* Above the v16 sidebar (1020) and dock (1030) so the drawer is not hidden behind them. */
+  --flyout-push-z-index: 1040;
   --flyout-header-height: 48px;
   --flyout-border-color: var(--border-color, #e5e5e5);
-
-  /* File preview pane */
-  --preview-width: 50%;
-  --preview-bg: var(--fg-color, #ffffff);
-  --preview-z-index: 1000;
-  --preview-header-height: 48px;
-  --preview-top: var(--navbar-height, 60px);
-
-  /* Content compression when preview is open */
-  --content-compressed-width: calc(50% - 10px);
+  --flyin-attachment-reserve: 0px;
 
   /* Animation */
   --flyout-transition-duration: 0.25s;
@@ -28,7 +20,6 @@
     --flyout-bg: var(--fg-color, #1a1a1a);
     --flyout-shadow: 0 0 20px rgba(0, 0, 0, 0.4);
     --flyout-border-color: var(--border-color, #333333);
-    --preview-bg: var(--fg-color, #1a1a1a);
   }
 }
 
@@ -46,11 +37,23 @@
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
-  transition: transform var(--flyout-transition-duration) var(--flyout-transition-timing);
+  transition:
+    transform var(--flyout-transition-duration) var(--flyout-transition-timing),
+    right var(--flyout-transition-duration) var(--flyout-transition-timing);
 }
 
+/* Overlay mode sits on the viewport edge. Leave Frappe's form preview column clear.
+   The closed drawer stays at right: 0 so translateX(100%) hides it past the viewport. */
+body.flyin-drawer-open:not(.flyin-drawer-push):has(.attachment-preview:not(.hidden))
+  .flyout-drawer.flyout-drawer--open {
+  right: calc(var(--flow-dock-width, 0px) + var(--flyin-attachment-reserve, 0px));
+}
+
+/* Flow docks on the right edge and publishes its width as --flow-dock-width on <html>.
+   The open drawer sits beside it instead of under it. */
 .flyout-drawer.flyout-drawer--open {
   transform: translateX(0);
+  right: var(--flow-dock-width, 0px);
 }
 
 .flyout-drawer:not(.flyout-drawer--open) {
@@ -75,11 +78,27 @@
   }
 
   body.flyin-drawer-open.flyin-drawer-push .flyout-drawer {
-    top: var(--navbar-height, 60px);
+    top: 0;
     bottom: 0;
     height: auto;
     z-index: var(--flyout-push-z-index);
   }
+}
+
+/* Flow already narrows <html> by its own width and keeps the page 880px. Pushing this drawer's
+   width on top of that only fits a wide window; below it the drawer overlays the page, beside
+   Flow's dock. */
+@media (max-width: 1699px) {
+  html[data-flow-docked] body.flyin-drawer-open.flyin-drawer-push #body {
+    margin-right: 0;
+  }
+}
+
+/* Flat beside the page, as Flow's panel and Desk's sidebar are: a line toward the page, no shadow. */
+html[data-flow-docked] .flyout-drawer.flyout-drawer--open,
+body.flyin-drawer-open.flyin-drawer-push .flyout-drawer.flyout-drawer--open {
+  box-shadow: none;
+  border-left: 1px solid var(--outline-gray-1, var(--flyout-border-color));
 }
 
 .flyout-drawer__header {
@@ -200,9 +219,23 @@
   transform: translateZ(0);
 }
 
-.flyout-drawer__body:has(.communications-chat-flyin-host, .chat-flyin-root) {
+.flyout-drawer__body:has(.communications-chat-flyin-host, .chat-flyin-root, .flyin-flow-chat-host) {
   padding: 0;
   overflow: hidden;
+}
+
+.flyin-flow-chat-host,
+.flyin-flow-chat,
+.flyin-flow-chat > .frappe-island {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.flyin-trigger[aria-pressed='true'] {
+  background: var(--fg-hover-color, rgba(0, 0, 0, 0.06));
 }
 
 .flyout-drawer__footer {
@@ -211,101 +244,6 @@
   display: flex;
   gap: 8px;
   flex-shrink: 0;
-}
-
-/* File Preview Pane */
-.file-preview {
-  position: fixed;
-  top: var(--preview-top);
-  right: 0;
-  bottom: 0;
-  width: var(--preview-width);
-  background: var(--preview-bg);
-  z-index: var(--preview-z-index);
-  display: flex;
-  flex-direction: column;
-  transform: translateX(100%);
-  transition: transform var(--flyout-transition-duration) var(--flyout-transition-timing);
-}
-
-.file-preview.file-preview--open {
-  transform: translateX(0);
-}
-
-.file-preview__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  height: var(--preview-header-height);
-  border-bottom: 1px solid var(--flyout-border-color);
-  flex-shrink: 0;
-}
-
-.file-preview__title {
-  font-size: 14px;
-  font-weight: 500;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-
-.file-preview__close {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  color: inherit;
-  opacity: 0.6;
-  transition: opacity 0.15s;
-  flex-shrink: 0;
-}
-
-.file-preview__close:hover {
-  opacity: 1;
-}
-
-.file-preview__content {
-  flex: 1;
-  overflow: hidden;
-  position: relative;
-}
-
-.file-preview__content iframe,
-.file-preview__content video,
-.file-preview__content img {
-  width: 100%;
-  height: 100%;
-  border: none;
-}
-
-.file-preview__content img {
-  object-fit: contain;
-}
-
-.file-preview__content audio {
-  width: 100%;
-  margin-top: 20px;
-}
-
-.file-preview__content--html,
-.file-preview__content--email {
-  padding: 16px;
-  overflow-y: auto;
-  height: 100%;
-  box-sizing: border-box;
-}
-
-/* Content compression when preview is visible */
-body.flyout-preview-open .page-body .page-wrapper .page-content {
-  width: var(--content-compressed-width);
-  transition: width var(--flyout-transition-duration) var(--flyout-transition-timing);
 }
 
 /* Navbar badge triggers */
@@ -447,43 +385,46 @@ body.flyout-preview-open .page-body .page-wrapper .page-content {
   visibility: visible;
 }
 
-/* Desk navbar flyin triggers */
-.flyin-nav-item .flyin-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0.5rem 0.75rem;
+/* Desk sidebar and dock flyin triggers */
+.standard-items-band [data-flyin-root] .flyin-trigger,
+.dock-utilities .flyin-trigger {
   cursor: pointer;
-  line-height: 1;
 }
 
-.flyin-nav-item .flyin-trigger svg {
-  display: block;
+/* The collapsed rail hides .sidebar-item-suffix, which is where the count sits when the
+   sidebar is open. Keep that count on the icon instead of folding it away with the label. */
+.body-sidebar-container:not(.expanded) .body-sidebar .standard-items-band [data-flyin-root] .item-anchor {
+  position: relative;
+  overflow: visible;
 }
 
-.flyin-nav-item .flyin-trigger .badge {
-  margin-left: 4px;
-}
-
-/* Attachment preview trigger */
-.attachment-row .data-pill .flyin-attachment-preview {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  margin: 0 4px 0 0;
+.body-sidebar-container:not(.expanded) .body-sidebar .standard-items-band [data-flyin-root] .sidebar-item-suffix {
+  position: absolute;
+  top: 0;
+  left: 18px;
+  width: auto;
+  min-width: 14px;
+  height: auto;
+  flex: none;
+  opacity: 1;
+  overflow: visible;
+  margin: 0 !important;
   padding: 0;
-  cursor: pointer;
-  color: var(--text-muted);
-  line-height: 1;
-  vertical-align: middle;
+  pointer-events: none;
 }
 
-.attachment-row .data-pill .flyin-attachment-preview:hover {
-  color: var(--text-color);
-}
-
-.flyin-attachment-preview .flyin-preview-icon {
-  display: block;
+.standard-items-band [data-flyin-root] .badge,
+.dock-utilities .flyin-trigger .badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  color: #fff;
+  background-color: var(--red, #e74c3c);
+  border-radius: 8px;
 }
 
 .flyin-shortcut-hint kbd {

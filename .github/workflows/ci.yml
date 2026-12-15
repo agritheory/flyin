@@ -3,10 +3,10 @@ name: CI
 on:
   push:
     branches:
-      - version-15
+      - version-16
   pull_request:
     branches:
-      - version-15
+      - version-16
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,8 +14,12 @@ concurrency:
 
 jobs:
   test:
-    name: Test, typecheck, and build
+    name: Test, typecheck, and build (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
 
     steps:
       - name: Checkout
@@ -24,7 +28,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node }}
           cache: yarn
 
       - name: Install dependencies

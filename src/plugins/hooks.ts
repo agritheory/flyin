@@ -9,6 +9,8 @@ export interface FlyinSlotHookConfig {
   navbar_position?: 'left' | 'right'
 }
 
+export type FlyinFlowHook = 'launcher' | 'embed' | false
+
 export interface FlyinHookConfig {
   slots: Record<string, FlyinSlotHookConfig>
   drawer_mode?: 'overlay' | 'push'
@@ -16,6 +18,8 @@ export interface FlyinHookConfig {
   navbar_icon?: string
   navbar_title?: string
   toggle_shortcut?: string
+  /** `launcher` opens Flow's panel, `embed` mounts its chat, `false` hides the Flow tab. */
+  flow?: FlyinFlowHook
 }
 
 export interface AppListEntry {
@@ -369,6 +373,12 @@ export function getFlyinParticipatingApps(options?: {
   return getAppConfigs(options).map(config => config.appName)
 }
 
+export function readFlowMode(value: unknown): FlyinFlowHook {
+  if (value === false) return false
+  if (value === 'embed') return 'embed'
+  return 'launcher'
+}
+
 export function getFlyinDeskOptions(options?: {
   appsDir?: string
   sitesDir?: string
@@ -378,9 +388,10 @@ export function getFlyinDeskOptions(options?: {
   navbarIcon?: string
   navbarTitle?: string
   toggleShortcut?: string
+  flow: FlyinFlowHook
 } {
   const host = getBuildHostApp(options)
-  if (!host) return { drawerMode: 'overlay', clickToDismiss: false }
+  if (!host) return { drawerMode: 'overlay', clickToDismiss: false, flow: 'launcher' }
 
   const config = getAppConfigs(options).find(entry => entry.appName === host)
   const drawerMode = config?.flyin.drawer_mode === 'push' ? 'push' : 'overlay'
@@ -392,6 +403,7 @@ export function getFlyinDeskOptions(options?: {
     navbarIcon: config?.flyin.navbar_icon,
     navbarTitle: config?.flyin.navbar_title,
     toggleShortcut,
+    flow: readFlowMode(config?.flyin.flow),
   }
 }
 

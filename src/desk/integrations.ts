@@ -1,23 +1,30 @@
 import { useFlyin } from '../composables/useFlyin'
-import { useFilePreview } from '../composables/useFilePreview'
 import {
   renderNavbarBadges,
-  getDeskIconSvg,
-  getDeskNavbarNav,
-  FLYIN_NAVBAR_ROOT_ATTR,
+  flyinNavbarNeedsRender,
   type FlyinNavbarDeskOptions,
 } from '../plugin'
 import { flyinDeskOptions } from 'virtual:flyin-desk-options'
 import {
   DEFAULT_TOGGLE_SHORTCUT,
   matchesShortcut,
+  shortcutTargetKeepsRichText,
 } from './keyboard-shortcuts'
+import {
+  rememberFlowToggle,
+  revertFlowDockIfShortcutFlipped,
+  setupFlowIntegration,
+  startFlowDockTracking,
+  withFlowDockSuspended,
+} from './flow'
+import { closeFlowPanelForEmbed } from './flow-embed'
 import { translateFlyinText } from '../translate'
-
-const PREVIEWABLE_EXTENSION = /\.(pdf|png|jpe?g|gif|webp|svg|mp4|webm|ogg|mp3|wav|html?)(\?|#|$)/i
 
 let navbarObserver: MutationObserver | null = null
 let keyboardShortcutRegistered = false
+let attachmentReserveObserver: MutationObserver | null = null
+let attachmentResizeObserver: ResizeObserver | null = null
+let observedAttachmentPreview: HTMLElement | null = null
 
 function getNavbarDeskOptions(): FlyinNavbarDeskOptions {
   return {
@@ -31,7 +38,7 @@ export function flyinDrawerShortcutDescription(): string {
   return translateFlyinText('Toggle flyin drawer')
 }
 
-export { getDeskNavbarNav }
+export { getDeskNavbarNav } from '../plugin'
 
 function getToggleShortcut(): string {
   return flyinDeskOptions.toggleShortcut?.trim() || DEFAULT_TOGGLE_SHORTCUT
@@ -50,11 +57,24 @@ function isFlyinToggleShortcut(event: KeyboardEvent): boolean {
 
 function onToggleShortcutKeydown(event: KeyboardEvent) {
   if (!isFlyinToggleShortcut(event)) return
-  if (isEditableTarget(event.target)) return
+  // Rich text keeps the chord for italics. Other fields swallow it so Flow does not open either.
+  if (shortcutTargetKeepsRichText(event)) return
+  if (isEditableTarget(event.target)) {
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
+    return
+  }
 
-  event.preventDefault()
-  event.stopPropagation()
-  useFlyin().toggleDrawer()
+  rememberFlowToggle()
+  withFlowDockSuspended(() => {
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
+    revertFlowDockIfShortcutFlipped()
+    closeFlowPanelForEmbed()
+    useFlyin().toggleDrawer()
+  })
 }
 
 function registerFrappeToggleShortcut(toggleShortcut: string) {
@@ -92,6 +112,7 @@ export function setupKeyboardShortcut() {
 
   const toggleShortcut = getToggleShortcut()
 
+  startFlowDockTracking()
   window.addEventListener('keydown', onToggleShortcutKeydown, { capture: true })
 
   registerFrappeToggleShortcut(toggleShortcut)
@@ -121,7 +142,7 @@ export function scheduleNavbarBadges() {
     window.addEventListener('load', () => render(), { once: true })
   }
 
-  // Desk scripts can load after the navbar is first painted.
+  // Desk scripts can load after the sidebar is first painted.
   for (const delay of [250, 1000]) {
     window.setTimeout(render, delay)
   }
@@ -132,94 +153,79 @@ export function scheduleNavbarBadges() {
 
   if (!navbarObserver) {
     navbarObserver = new MutationObserver(() => {
-      const navbar = getDeskNavbarNav()
-      if (!navbar) return
-
-      const missingRoot = !navbar.querySelector(`[${FLYIN_NAVBAR_ROOT_ATTR}]`)
-      const hasSlots = flyin.getSlots().size > 0
-
-      if (hasSlots && missingRoot) {
+      if (flyinNavbarNeedsRender(flyin)) {
         render()
       }
     })
 
-    navbarObserver.observe(document.body, { childList: true, subtree: true })
+    navbarObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    })
   }
 }
 
-export function setupAttachmentPreview() {
-  const preview = useFilePreview()
-
-  document.addEventListener('click', event => {
-    const target = event.target
-    if (!(target instanceof Element)) return
-
-    const previewButton = target.closest('[data-flyin-preview]')
-    const attachmentLink = target.closest(
-      '.attachment-row a.attached-file, .attachment-row a.ellipsis, .attachment-row a[href*="/files/"]',
-    )
-
-    if (!previewButton && !(attachmentLink instanceof HTMLAnchorElement)) return
-
-    const row = target.closest('.attachment-row')
-    const link = row?.querySelector(
-      'a.attached-file, a.ellipsis, a[href*="/files/"]',
-    ) as HTMLAnchorElement | null
-    if (!link) return
-
-    const url = link.getAttribute('href')
-    if (!url || !PREVIEWABLE_EXTENSION.test(url)) return
-
-    event.preventDefault()
-    preview.show({
-      url,
-      title: link.textContent?.trim() || translateFlyinText('Preview'),
-    })
-  })
-
-  const observer = new MutationObserver(() => {
-    addPreviewTriggers()
-  })
-
-  observer.observe(document.body, { childList: true, subtree: true })
-  addPreviewTriggers()
+function visibleAttachmentPreview(): HTMLElement | null {
+  const preview = document.querySelector('.attachment-preview:not(.hidden)')
+  return preview instanceof HTMLElement ? preview : null
 }
 
-export function addPreviewTriggers() {
-  const preview = useFilePreview()
-  if (!preview) return
+function attachmentReserveWidth(preview: HTMLElement): number {
+  const rectWidth = preview.getBoundingClientRect().width
+  if (rectWidth > 0) return rectWidth
 
-  for (const row of document.querySelectorAll('.attachment-row')) {
-    if (row.querySelector('[data-flyin-preview]')) continue
+  const declared = preview.style.width
+  if (declared.endsWith('px')) {
+    const parsed = Number.parseFloat(declared)
+    if (!Number.isNaN(parsed)) return parsed
+  }
 
-    const link = row.querySelector(
-      'a.attached-file, a.ellipsis, a[href*="/files/"]',
-    ) as HTMLAnchorElement | null
-    if (!link) continue
+  return 0
+}
 
-    const url = link.getAttribute('href')
-    if (!url || !PREVIEWABLE_EXTENSION.test(url)) continue
+function applyAttachmentReserve(width: number) {
+  document.documentElement.style.setProperty('--flyin-attachment-reserve', `${Math.round(width)}px`)
+}
 
-    const trigger = document.createElement('span')
-    trigger.className = 'flyin-attachment-preview'
-    trigger.dataset.flyinPreview = 'true'
-    trigger.title = translateFlyinText('Preview')
-    trigger.setAttribute('role', 'button')
-    trigger.setAttribute('tabindex', '0')
-    trigger.innerHTML = getDeskIconSvg('search')
+function watchAttachmentPreview(preview: HTMLElement | null) {
+  if (preview === observedAttachmentPreview) return
+  observedAttachmentPreview = preview
+  if (typeof ResizeObserver === 'undefined') return
 
-    const pillContent = row.querySelector('.data-pill .flex.align-center.ellipsis')
-    if (pillContent) {
-      pillContent.insertBefore(trigger, pillContent.firstChild)
-      continue
-    }
+  if (!attachmentResizeObserver) {
+    attachmentResizeObserver = new ResizeObserver(() => {
+      const current = visibleAttachmentPreview()
+      applyAttachmentReserve(current ? attachmentReserveWidth(current) : 0)
+    })
+  }
 
-    const pill = row.querySelector('.data-pill')
-    if (pill) {
-      pill.insertBefore(trigger, pill.firstChild)
-    } else {
-      row.prepend(trigger)
-    }
+  attachmentResizeObserver.disconnect()
+  if (preview) attachmentResizeObserver.observe(preview)
+}
+
+/** Keep the overlay drawer to the left of Frappe's form attachment preview. */
+export function syncAttachmentPreviewReserve() {
+  const preview = visibleAttachmentPreview()
+  applyAttachmentReserve(preview ? attachmentReserveWidth(preview) : 0)
+  watchAttachmentPreview(preview)
+}
+
+export function setupAttachmentPreviewReserve() {
+  syncAttachmentPreviewReserve()
+
+  if (!attachmentReserveObserver) {
+    attachmentReserveObserver = new MutationObserver(() => {
+      syncAttachmentPreviewReserve()
+    })
+    attachmentReserveObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'style'],
+    })
+    window.addEventListener('resize', syncAttachmentPreviewReserve)
   }
 }
 
@@ -272,8 +278,9 @@ export function setupFlyinDeepLinks() {
 }
 
 export function setupDeskIntegrations() {
-  scheduleNavbarBadges()
   setupKeyboardShortcut()
-  setupAttachmentPreview()
+  setupFlowIntegration()
+  scheduleNavbarBadges()
+  setupAttachmentPreviewReserve()
   setupFlyinDeepLinks()
 }

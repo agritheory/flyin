@@ -6,6 +6,7 @@ import {
   matchesShortcut,
   parseShortcut,
   shortcutHintParts,
+  shortcutTargetKeepsRichText,
 } from '../../src/desk/keyboard-shortcuts'
 
 function keyEvent(partial: Partial<KeyboardEvent> & { key: string; code?: string }): KeyboardEvent {
@@ -23,11 +24,26 @@ describe('keyboard-shortcuts', () => {
   it('parses the default toggle shortcut', () => {
     expect(parseShortcut(DEFAULT_TOGGLE_SHORTCUT)).toEqual({
       alt: false,
-      shift: true,
+      shift: false,
       ctrl: true,
       meta: false,
-      key: 'x',
+      key: 'i',
     })
+  })
+
+  it('matches the default chord on Ctrl and Cmd, not with Shift', () => {
+    expect(matchesShortcut(keyEvent({ ctrlKey: true, key: 'i' }), DEFAULT_TOGGLE_SHORTCUT)).toBe(true)
+    expect(matchesShortcut(keyEvent({ metaKey: true, key: 'i' }), DEFAULT_TOGGLE_SHORTCUT)).toBe(true)
+    expect(matchesShortcut(keyEvent({ ctrlKey: true, key: 'I', code: 'KeyI' }), DEFAULT_TOGGLE_SHORTCUT)).toBe(
+      true,
+    )
+    expect(
+      matchesShortcut(keyEvent({ ctrlKey: true, shiftKey: true, key: 'i' }), DEFAULT_TOGGLE_SHORTCUT),
+    ).toBe(false)
+  })
+
+  it('does not match Ctrl+J', () => {
+    expect(matchesShortcut(keyEvent({ ctrlKey: true, key: 'j' }), DEFAULT_TOGGLE_SHORTCUT)).toBe(false)
   })
 
   it('matches ctrl+shift+x', () => {
@@ -73,6 +89,34 @@ describe('keyboard-shortcuts', () => {
 
     expect(shortcutHintParts('ctrl+shift+x', { mac: false })).toEqual(['Strg', 'Umschalt', 'X'])
     Reflect.deleteProperty(window, '__')
+  })
+
+  it('lets page rich text keep the chord and the drawer claim its own', () => {
+    const page = document.createElement('div')
+    page.setAttribute('contenteditable', 'true')
+    document.body.appendChild(page)
+    const drawer = document.createElement('div')
+    drawer.className = 'flyout-drawer'
+    const field = document.createElement('div')
+    field.setAttribute('contenteditable', 'true')
+    drawer.appendChild(field)
+    document.body.appendChild(drawer)
+
+    const pageEvent = {
+      key: 'i',
+      target: page,
+      composedPath: () => [page, document.body],
+    } as unknown as KeyboardEvent
+    const drawerEvent = {
+      key: 'i',
+      target: field,
+      composedPath: () => [field, drawer, document.body],
+    } as unknown as KeyboardEvent
+
+    expect(shortcutTargetKeepsRichText(pageEvent)).toBe(true)
+    expect(shortcutTargetKeepsRichText(drawerEvent)).toBe(false)
+    page.remove()
+    drawer.remove()
   })
 
   it('follows frappe.utils.is_mac when the platform is not passed', () => {

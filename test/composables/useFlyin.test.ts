@@ -1,5 +1,6 @@
 import { beforeEach, afterEach } from 'vitest'
 import { useFlyin } from '../../src/composables/useFlyin'
+import { renderNavbarBadges } from '../../src/plugin'
 import {
   createStubComponent,
   registerTestSlot,
@@ -153,18 +154,37 @@ describe('useFlyin', () => {
     expect(flyin.getSlot('inbox')?.badgeCount).toBe(5)
   })
 
+  it('clears the sidebar pressed state when the drawer closes', () => {
+    document.body.innerHTML = `
+      <div class="standard-items-band">
+        <div class="sidebar-flow"></div>
+      </div>
+    `
+    const flyin = registerTestSlot('inbox', { title: 'Inbox', icon: 'mail-warning' })
+    renderNavbarBadges(flyin)
+
+    flyin.open('inbox')
+    expect(
+      document.querySelector('[data-flyin-slot="inbox"] .flyin-trigger')?.getAttribute('aria-pressed'),
+    ).toBe('true')
+
+    flyin.close()
+    expect(
+      document.querySelector('[data-flyin-slot="inbox"] .flyin-trigger')?.getAttribute('aria-pressed'),
+    ).toBe('false')
+
+    document.body.innerHTML = ''
+  })
+
   it('updates root navbar badge when refreshBadge succeeds', async () => {
     document.body.innerHTML = `
-      <div class="navbar navbar-expand">
-        <div class="collapse navbar-collapse">
-          <ul class="navbar-nav">
-            <li data-flyin-root="true">
-              <span class="flyin-trigger">
-                <span class="badge"></span>
-              </span>
-            </li>
-          </ul>
+      <div class="standard-items-band">
+        <div class="sidebar-item-container" data-flyin-root="true">
+          <a class="item-anchor flyin-trigger">
+            <span class="badge"></span>
+          </a>
         </div>
+        <div class="sidebar-notification"></div>
       </div>
     `
 
@@ -202,6 +222,43 @@ describe('useFlyin', () => {
     resetFlyinState()
 
     expect(flyin.clickToDismiss.value).toBe(false)
+  })
+
+  it('closes the drawer and runs a launcher slot', () => {
+    const launch = vi.fn()
+    const flyin = registerTestSlot('inbox')
+    registerTestSlot('flow', { launch, sidebar: false })
+    flyin.open('inbox')
+
+    flyin.open('flow')
+
+    expect(launch).toHaveBeenCalledOnce()
+    expect(flyin.isOpen.value).toBe(false)
+    expect(flyin.lastActiveSlot.value).toBe('inbox')
+  })
+
+  it('skips launcher slots when opening the default slot', () => {
+    const launch = vi.fn()
+    registerTestSlot('flow', { launch, sidebar: false })
+    registerTestSlot('inbox')
+    const flyin = useFlyin()
+
+    flyin.openLastOrDefault()
+
+    expect(launch).not.toHaveBeenCalled()
+    expect(flyin.activeSlot.value).toBe('inbox')
+  })
+
+  it('cycles onto a launcher slot', () => {
+    const launch = vi.fn()
+    const flyin = registerTestSlot('inbox')
+    registerTestSlot('flow', { launch, sidebar: false })
+
+    flyin.open('inbox')
+    flyin.cycleSlot(1)
+
+    expect(launch).toHaveBeenCalledOnce()
+    expect(flyin.isOpen.value).toBe(false)
   })
 
   it('cycles between open slots', () => {

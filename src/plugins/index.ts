@@ -11,7 +11,7 @@ export {
   mergeConfigs,
   fileHasFlyinHook,
 } from './hooks'
-export type { FlyinHookConfig, FlyinSlotHookConfig, AppConfig } from './hooks'
+export type { FlyinHookConfig, FlyinSlotHookConfig, FlyinFlowHook, AppConfig } from './hooks'
 
 export { FlyinResolver, createFlyinComponentResolver, getFlyinComponentMap } from './component'
 export { FlyoutResolver, createFlyoutComponentResolver, getFlyoutComponentMap } from './component'

@@ -1,9 +1,7 @@
 import { createApp, h } from 'vue'
-import { FlyinPlugin, PreviewPlugin } from '../plugin'
+import { FlyinPlugin } from '../plugin'
 import Flyout from '../components/Flyout.vue'
-import FilePreview from '../components/FilePreview.vue'
 import { useFlyin } from '../composables/useFlyin'
-import { useFilePreview } from '../composables/useFilePreview'
 import { registerFlyinSlots } from 'virtual:flyin-register'
 import { flyinDeskOptions } from 'virtual:flyin-desk-options'
 import { setupDeskIntegrations } from './integrations'
@@ -21,11 +19,10 @@ function mountDeskBundle() {
   const app = createApp({
     setup() {
       registerFlyinSlots()
-      return () => [h(Flyout), h(FilePreview)]
+      return () => h(Flyout)
     },
   })
 
-  app.use(PreviewPlugin)
   app.use(FlyinPlugin, {
     drawerMode: flyinDeskOptions.drawerMode,
     clickToDismiss: flyinDeskOptions.clickToDismiss,
@@ -33,11 +30,7 @@ function mountDeskBundle() {
 
   app.mount(mountEl)
 
-  const flyinApi = useFlyin()
-  const previewApi = useFilePreview()
-
-  window.flyin = Object.assign(flyinApi, {
-    preview: previewApi,
+  window.flyin = Object.assign(useFlyin(), {
     mounted: true,
   })
 

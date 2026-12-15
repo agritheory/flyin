@@ -53,6 +53,21 @@ describe('FlyoutHeader', () => {
     expect(wrapper.emitted('select')).toEqual([['search']])
   })
 
+  it('renders the Flow icon in a tab', () => {
+    const wrapper = mount(FlyoutHeader, {
+      props: {
+        slotList: [
+          { id: 'inbox', title: 'Inbox', icon: 'file-text' },
+          { id: 'flow', title: 'Flow', icon: 'flow' },
+        ],
+        activeSlotId: 'inbox',
+      },
+    })
+
+    const flowTab = wrapper.findAll('[role="tab"]')[1]
+    expect(flowTab.find('use').attributes('href')).toBe('#icon-flow')
+  })
+
   it('shows capped badge counts in tabs', () => {
     const wrapper = mount(FlyoutHeader, {
       props: {

@@ -1,15 +1,14 @@
 // Components
-export { Flyout, FilePreview, FlyoutHeader, FlyoutFooter, FlyinToggleShortcutHint } from './components'
+export { Flyout, FlyoutHeader, FlyoutFooter, FlyinToggleShortcutHint } from './components'
 
 // Composables
-export { useFlyin, useFlyout, useFilePreview } from './composables'
+export { useFlyin, useFlyout } from './composables'
 export type { UseFlyinReturn, UseFlyoutReturn } from './composables'
 
 // Plugins
 export {
   FlyinPlugin,
   FlyoutPlugin,
-  PreviewPlugin,
   updateBadgeCount,
   renderNavbarBadges,
   getDeskIconSvg,
@@ -33,11 +32,9 @@ export type {
   FlyoutSlotConfig,
   FlyoutPluginOptions,
   FlyoutState,
-  FilePreviewOptions,
-  FilePreviewType,
-  FilePreviewState,
-  PreviewPluginOptions,
   FlyinGlobals,
+  FlyinFlowMode,
+  FlowLauncherApi,
 } from './types'
 
 // Styles (import separately: import '@agritheory/flyin/styles.css')

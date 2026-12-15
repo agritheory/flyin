@@ -118,7 +118,8 @@ function handleDocumentClick(event: MouseEvent) {
   if (drawerEl.value?.contains(target)) return
 
   const element = target instanceof Element ? target : target.parentElement
-  if (element?.closest(`[${FLYIN_NAVBAR_ROOT_ATTR}], .flyin-trigger`)) return
+  // Flow's panel is a sibling dock, so working in its chat is not a click away from this drawer.
+  if (element?.closest(`[${FLYIN_NAVBAR_ROOT_ATTR}], .flyin-trigger, flow-launcher`)) return
 
   flyout.close()
 }

@@ -67,9 +67,9 @@ export function useFlyin(): UseFlyinReturn {
   }
 
   function register(slotId: string, config: FlyinSlotConfig) {
-    const normalizedConfig = {
-      ...config,
-      component: markRaw(config.component as Component),
+    const normalizedConfig: FlyinSlotConfig = { ...config }
+    if (config.component) {
+      normalizedConfig.component = markRaw(config.component as Component)
     }
     slots.value.set(slotId, normalizedConfig)
   }
@@ -82,9 +82,24 @@ export function useFlyin(): UseFlyinReturn {
     }
   }
 
+  function isLauncher(slotId: string): boolean {
+    return Boolean(slots.value.get(slotId)?.launch)
+  }
+
+  function contentSlotIds(): string[] {
+    return Array.from(slots.value.keys()).filter(slotId => !isLauncher(slotId))
+  }
+
   function open(slotId: string, props: Record<string, unknown> = {}) {
-    if (!slots.value.has(slotId)) {
+    const config = slots.value.get(slotId)
+    if (!config) {
       console.warn(`[flyin] Slot "${slotId}" is not registered`)
+      return
+    }
+
+    if (config.launch) {
+      close()
+      config.launch()
       return
     }
 
@@ -94,6 +109,7 @@ export function useFlyin(): UseFlyinReturn {
       activeSlot: slotId,
       props: mergeOpenProps(slotId, props),
     }
+    syncOpenChrome()
   }
 
   function close() {
@@ -102,6 +118,12 @@ export function useFlyin(): UseFlyinReturn {
       activeSlot: null,
       props: {},
     }
+    syncOpenChrome()
+  }
+
+  function syncOpenChrome() {
+    if (!flyinApi) return
+    syncNavbarRootBadge(flyinApi)
   }
 
   function toggle(slotId: string, props: Record<string, unknown> = {}) {
@@ -113,20 +135,21 @@ export function useFlyin(): UseFlyinReturn {
   }
 
   function openLastOrDefault() {
-    const slotIds = Array.from(slots.value.keys())
+    const slotIds = contentSlotIds()
     if (!slotIds.length) return
 
     let target = lastActiveSlot.value
-    if (!target || !slots.value.has(target)) {
-      for (const [id, config] of slots.value) {
-        if ((config.badgeCount ?? 0) > 0) {
+    if (!target || !slotIds.includes(target)) {
+      for (const id of slotIds) {
+        const config = slots.value.get(id)
+        if ((config?.badgeCount ?? 0) > 0) {
           target = id
           break
         }
       }
     }
 
-    if (!target) {
+    if (!target || !slotIds.includes(target)) {
       target = slotIds[0]
     }
 
