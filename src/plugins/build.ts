@@ -1,5 +1,6 @@
 import { spawnSync } from 'child_process'
 import { existsSync, readFileSync } from 'fs'
+import { createRequire } from 'module'
 import { dirname, resolve } from 'path'
 import {
   detectCurrentAppName,
@@ -31,6 +32,24 @@ function findPackageRoot(startDir: string): string {
   throw new Error('[flyin] Could not find @agritheory/flyin package root')
 }
 
+/**
+ * Vite CLI shipped with this package, whether Yarn nested it or hoisted it.
+ * Vite 8 exports `package.json` but not `bin/vite.js`, so resolve the package root first.
+ */
+export function resolveViteBinary(): string {
+  try {
+    const packageJsonPath = createRequire(import.meta.url).resolve('vite/package.json')
+    const viteBin = resolve(dirname(packageJsonPath), 'bin', 'vite.js')
+    if (!existsSync(viteBin)) {
+      throw new Error(`Expected Vite CLI at ${viteBin}`)
+    }
+    return viteBin
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`[flyin] Could not resolve the Vite binary. ${reason}`)
+  }
+}
+
 export interface BuildIfHostOptions {
   appsDir?: string
   sitesDir?: string
@@ -55,7 +74,7 @@ export function buildIfHost(options: BuildIfHostOptions = {}): void {
 
   const packageRoot = findPackageRoot(import.meta.dirname)
   const viteConfigPath = resolve(packageRoot, 'src/desk/vite.config.ts')
-  const viteBin = resolve(packageRoot, 'node_modules', 'vite', 'bin', 'vite.js')
+  const viteBin = resolveViteBinary()
   const appsDir = options.appsDir || findAppsDirectory()
 
   if (!appsDir) {

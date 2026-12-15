@@ -15,10 +15,6 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: '@agritheory/flyin/file-preview',
-        replacement: resolve(import.meta.dirname, '../file-preview.ts'),
-      },
-      {
         find: '@agritheory/flyin/styles.css',
         replacement: resolve(import.meta.dirname, '../styles.css'),
       },

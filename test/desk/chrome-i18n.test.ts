@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { addPreviewTriggers, flyinDrawerShortcutDescription } from '../../src/desk/integrations'
+import {
+  flyinDrawerShortcutDescription,
+  syncAttachmentPreviewReserve,
+} from '../../src/desk/integrations'
 
 describe('desk chrome strings', () => {
   afterEach(() => {
@@ -15,16 +18,19 @@ describe('desk chrome strings', () => {
     expect(flyinDrawerShortcutDescription()).toBe('Basculer le tiroir')
   })
 
-  it('translates attachment preview triggers', () => {
-    Reflect.set(window, '__', (message: string) => (message === 'Preview' ? 'Aperçu' : message))
-    document.body.innerHTML = `
-      <div class="attachment-row">
-        <a class="attached-file" href="/files/invoice.pdf">invoice.pdf</a>
-      </div>
-    `
+  it('reserves drawer space beside an open Frappe attachment preview', () => {
+    document.body.innerHTML = '<div class="attachment-preview" style="width: 320px"></div>'
 
-    addPreviewTriggers()
+    syncAttachmentPreviewReserve()
 
-    expect(document.querySelector('[data-flyin-preview]')?.getAttribute('title')).toBe('Aperçu')
+    expect(document.documentElement.style.getPropertyValue('--flyin-attachment-reserve')).toBe('320px')
+  })
+
+  it('clears the reserve when the Frappe attachment preview is hidden', () => {
+    document.body.innerHTML = '<div class="attachment-preview hidden" style="width: 320px"></div>'
+
+    syncAttachmentPreviewReserve()
+
+    expect(document.documentElement.style.getPropertyValue('--flyin-attachment-reserve')).toBe('0px')
   })
 })

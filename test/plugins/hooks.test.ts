@@ -269,6 +269,7 @@ flyin_build_host = True`,
     expect(getFlyinDeskOptions({ appsDir, sitesDir })).toEqual({
       drawerMode: 'push',
       clickToDismiss: false,
+      flow: 'launcher',
     })
   })
 
@@ -286,6 +287,7 @@ flyin_build_host = True`,
     expect(getFlyinDeskOptions({ appsDir, sitesDir })).toEqual({
       drawerMode: 'overlay',
       clickToDismiss: true,
+      flow: 'launcher',
     })
   })
 
@@ -306,7 +308,36 @@ flyin_build_host = True`,
       clickToDismiss: false,
       navbarIcon: 'messages',
       navbarTitle: 'Tools',
+      flow: 'launcher',
     })
+  })
+
+  it('reads the Flow mode from the build host', () => {
+    writeApp(
+      'host_app',
+      `flyin = {
+  'slots': { 'panel': { 'title': 'Panel', 'component': './Panel.vue' } },
+  'flow': 'embed',
+}
+flyin_build_host = True`,
+      0,
+    )
+
+    expect(getFlyinDeskOptions({ appsDir, sitesDir }).flow).toBe('embed')
+  })
+
+  it('honours flow = False', () => {
+    writeApp(
+      'host_app',
+      `flyin = {
+  'slots': { 'panel': { 'title': 'Panel', 'component': './Panel.vue' } },
+  'flow': False,
+}
+flyin_build_host = True`,
+      0,
+    )
+
+    expect(getFlyinDeskOptions({ appsDir, sitesDir }).flow).toBe(false)
   })
 
   it('identifies whether current app is build host', () => {

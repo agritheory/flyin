@@ -34,7 +34,6 @@ export default defineConfig({
     lib: {
       entry: {
         flyin: resolve(projectRootDir, 'src/index.ts'),
-        'file-preview': resolve(projectRootDir, 'src/file-preview.ts'),
         'plugins/index': resolve(projectRootDir, 'src/plugins/index.ts'),
         'plugins/build': resolve(projectRootDir, 'src/plugins/build.ts'),
         'cli/build-if-host': resolve(projectRootDir, 'src/cli/build-if-host.ts'),

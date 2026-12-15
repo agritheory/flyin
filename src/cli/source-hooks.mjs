@@ -1,11 +1,10 @@
 import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const flyinRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const flyinSrcHref = `${pathToFileURL(join(flyinRoot, 'src')).href}/`
-const ts = createRequire(join(flyinRoot, 'package.json'))('typescript')
 
 export async function resolve(specifier, context, nextResolve) {
   const relative = specifier.startsWith('./') || specifier.startsWith('../')
@@ -36,18 +35,9 @@ export async function load(url, context, nextLoad) {
   let source = await readFile(fileURLToPath(url), 'utf8')
   if (source.startsWith('#!')) source = source.slice(source.indexOf('\n') + 1)
 
-  const transpiled = ts.transpileModule(source, {
-    fileName: url,
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-      sourceMap: false,
-    },
-  })
-
   return {
     format: 'module',
-    source: transpiled.outputText,
+    source: stripTypeScriptTypes(source),
     shortCircuit: true,
   }
 }

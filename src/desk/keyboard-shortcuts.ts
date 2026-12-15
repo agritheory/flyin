@@ -1,18 +1,25 @@
 import { translateFlyinText } from '../translate'
 
 /**
- * Ctrl+Shift+X toggles the drawer.
+ * Ctrl+I toggles the drawer (⌘I on macOS).
+ *
+ * Frappe binds the same chord to Flow. Flyin takes it so one shortcut reaches every slot,
+ * including Flow as a header tab. With the chat embedded, that tab and Flow's sidebar icon
+ * show it inside the drawer. Ctrl+Shift+[ / ] moves between those tabs.
+ * Page rich text keeps the chord for italics. A build host can set `toggle_shortcut` (for example
+ * `"ctrl+j"`) when a bench should leave Flow's chord alone.
  *
  * Do not use these families — the browser or Frappe handles them before the page,
  * or they sit on a reserved letter:
  * - Ctrl+A select all; Ctrl+Shift+A Chrome tab search
  * - Ctrl+F find; Ctrl+Shift+F workspace search
  * - Ctrl+W / Ctrl+Shift+W close tab or window; Ctrl+Shift+Q Firefox quit; Alt+F4 close window
+ * - Ctrl+K search; Ctrl+G, Ctrl+S, Ctrl+P, Ctrl+B Frappe list, form and tree actions
  * - Alt+letter Frappe menu accelerators (Actions, workflow)
  * - Ctrl+Shift+. / Ctrl+Shift+, Frappe next/previous document (and browser zoom on .)
  * - Ctrl+Shift+T/N/B/O/M/J/R/G Chrome or Frappe globals
  */
-export const DEFAULT_TOGGLE_SHORTCUT = 'ctrl+shift+x'
+export const DEFAULT_TOGGLE_SHORTCUT = 'ctrl+i'
 
 export const SLOT_PREVIOUS_SHORTCUT = 'ctrl+shift+['
 export const SLOT_NEXT_SHORTCUT = 'ctrl+shift+]'
@@ -116,6 +123,36 @@ export function matchesShortcut(event: KeyboardEvent, spec: string): boolean {
   const parsed = parseShortcut(spec)
   if (!modifiersMatch(event, parsed)) return false
   return matchesShortcutKey(event, parsed.key)
+}
+
+/**
+ * Page rich text keeps the toggle chord for italics. Text inside the drawer does not:
+ * Ctrl+I there still toggles the drawer.
+ */
+function elementKeepsRichText(element: HTMLElement): boolean {
+  if (element.isContentEditable) return true
+  const editable = element.closest('[contenteditable]')
+  if (!(editable instanceof HTMLElement)) return false
+  const value = editable.getAttribute('contenteditable')
+  return value !== null && value.toLowerCase() !== 'false'
+}
+
+function shortcutTargetElement(event: KeyboardEvent): HTMLElement | null {
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+  const first = path[0]
+  if (first instanceof HTMLElement) return first
+  if (first instanceof Node && first.parentElement instanceof HTMLElement) return first.parentElement
+  if (event.target instanceof HTMLElement) return event.target
+  return null
+}
+
+export function shortcutTargetKeepsRichText(event: KeyboardEvent): boolean {
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+  const element = shortcutTargetElement(event)
+  if (!element || !elementKeepsRichText(element)) return false
+  return !path.some(
+    node => node instanceof Element && node.classList.contains('flyout-drawer'),
+  )
 }
 
 function normalizeEventKey(key: string): string {

@@ -13,7 +13,7 @@ describe('FlyinToggleShortcutHint', () => {
     })
 
     expect(wrapper.text()).toContain('Toggle drawer:')
-    expect(wrapper.findAll('kbd').map(key => key.text())).toEqual(['⌘', '⇧', 'X'])
+    expect(wrapper.findAll('kbd').map(key => key.text())).toEqual(['⌘', 'I'])
   })
 
   it('renders a custom chord with words when mac is false', () => {

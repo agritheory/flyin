@@ -9,17 +9,6 @@ declare module 'virtual:flyin-desk-options' {
     navbarIcon?: string
     navbarTitle?: string
     toggleShortcut?: string
+    flow?: 'launcher' | 'embed' | false
   }
-}
-
-declare module 'docx-preview' {
-  export function renderAsync(
-    document: ArrayBuffer | Blob | string,
-    container: HTMLElement,
-    styleContainer?: HTMLElement | null,
-    options?: {
-      ignoreLastRenderedPageBreak?: boolean
-      experimental?: boolean
-    }
-  ): Promise<void>
 }

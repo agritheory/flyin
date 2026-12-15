@@ -1,6 +1,5 @@
 import { defineComponent, h } from 'vue'
 import { useFlyin } from '../../src/composables/useFlyin'
-import { useFilePreview } from '../../src/composables/useFilePreview'
 
 export function createStubComponent(name = 'StubComponent') {
   return defineComponent({
@@ -20,10 +19,6 @@ export function resetFlyinState() {
   }
 }
 
-export function resetFilePreviewState() {
-  useFilePreview().close()
-}
-
 export function registerTestSlot(
   slotId: string,
   overrides: Partial<Parameters<ReturnType<typeof useFlyin>['register']>[1]> = {},
@@ -32,7 +27,9 @@ export function registerTestSlot(
   flyin.register(slotId, {
     title: overrides.title ?? `Slot ${slotId}`,
     icon: overrides.icon,
-    component: overrides.component ?? createStubComponent(slotId),
+    component: overrides.component ?? (overrides.launch ? undefined : createStubComponent(slotId)),
+    launch: overrides.launch,
+    sidebar: overrides.sidebar,
     badge: overrides.badge,
     badgeCount: overrides.badgeCount,
     keyboard: overrides.keyboard,

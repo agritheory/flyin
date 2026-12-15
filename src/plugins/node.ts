@@ -2,8 +2,8 @@ import { existsSync, readFileSync, readdirSync } from 'fs'
 import { homedir } from 'os'
 import { join, resolve } from 'path'
 
-const MIN_NODE_MAJOR = 20
-const MIN_NODE_MINOR = 11
+const MIN_NODE_MAJOR = 22
+const MIN_NODE_MINOR = 0
 
 export function isNodeVersionSufficient(version: string): boolean {
   const [major, minor] = version.split('.').map(Number)
@@ -89,8 +89,11 @@ export function resolveNodeBinary(options?: { cwd?: string }): string {
     return newestNvmNode
   }
 
+  const minimum =
+    MIN_NODE_MINOR > 0 ? `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}` : String(MIN_NODE_MAJOR)
+
   throw new Error(
-    `[flyin] Node.js >= ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR} is required to build the desk bundle ` +
+    `[flyin] Node.js >= ${minimum} is required to build the desk bundle ` +
       `(current: ${process.versions.node}). Install a newer Node via nvm or add a .nvmrc to the build host app.`
   )
 }

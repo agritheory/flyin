@@ -1,8 +1,7 @@
 import type { App } from 'vue'
-import type { FlyinPluginOptions, FlyinSlotConfig, PreviewPluginOptions } from './types'
+import type { FlyinPluginOptions, FlyinSlotConfig } from './types'
 import { useFlyin } from './composables/useFlyin'
 import Flyout from './components/Flyout.vue'
-import FilePreview from './components/FilePreview.vue'
 import {
   DEFAULT_TOGGLE_SHORTCUT,
   formatShortcutForDisplay,
@@ -12,7 +11,7 @@ import { translateFlyinText } from './translate'
 export const FLYIN_NAVBAR_ROOT_ATTR = 'data-flyin-root'
 export const DEFAULT_FLYIN_NAVBAR_ICON = 'flyin'
 /** English label for the default chord. Navbar tooltips use `formatShortcutForDisplay` instead. */
-export const FLYIN_SHORTCUT_LABEL = 'Ctrl+Shift+X'
+export const FLYIN_SHORTCUT_LABEL = 'Ctrl+I'
 
 export interface FlyinNavbarDeskOptions {
   navbarIcon?: string
@@ -45,6 +44,7 @@ const icons: Record<string, string> = {
     '<svg class="icon icon-sm" width="18" height="18" aria-hidden="true"><use href="#icon-approvals"></use></svg>',
   communications:
     '<svg class="icon icon-sm" width="18" height="18" aria-hidden="true"><use href="#icon-communications"></use></svg>',
+  flow: '<svg class="icon icon-sm" width="18" height="18" aria-hidden="true"><use href="#icon-flow"></use></svg>',
   'alert-triangle':
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
   'mail-warning':
@@ -62,7 +62,7 @@ const icons: Record<string, string> = {
   'shopping-cart':
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>',
   search:
-    '<svg class="flyin-preview-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    '<svg class="icon icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
   shipping:
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>',
   wizard:
@@ -119,14 +119,110 @@ function getIconSvg(iconName: string): string {
   return getDeskIconSvg(iconName)
 }
 
-export function getDeskNavbarNav(): HTMLElement | null {
-  return document.querySelector(
-    '.navbar.navbar-expand .collapse.navbar-collapse > ul.navbar-nav',
+export type FlyinHostKind = 'sidebar' | 'dock'
+
+export interface FlyinHost {
+  parent: HTMLElement
+  notification: Element | null
+  kind: FlyinHostKind
+  flowAnchor: Element | null
+}
+
+function cssEscape(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value)
+  return value.replace(/"/g, '\\"')
+}
+
+export function sidebarSlotEntries(
+  flyin: ReturnType<typeof useFlyin>,
+): Array<[string, FlyinSlotConfig]> {
+  return Array.from(flyin.getSlots().entries()).filter(
+    ([, config]) => !config.launch && config.sidebar !== false,
   )
 }
 
+function hostFrom(selector: string, kind: FlyinHostKind): FlyinHost | null {
+  const parent = document.querySelector(selector)
+  if (!(parent instanceof HTMLElement)) return null
+  const host: FlyinHost = {
+    parent,
+    notification: parent.querySelector(':scope > .sidebar-notification'),
+    kind,
+    flowAnchor: null,
+  }
+  host.flowAnchor = findFlowAnchor(host)
+  return host
+}
+
+function searchAnchor(host: FlyinHost): Element | null {
+  return host.parent.querySelector(':scope > .navbar-modal-search-mobile')
+}
+
+/** Search, Notification, or Flow. An empty band is not ready: appending then races Frappe's own rows. */
+function standardBandReady(host: FlyinHost): boolean {
+  return Boolean(host.flowAnchor || host.notification || searchAnchor(host))
+}
+
+function childImmediatelyAfter(anchor: Element, slotId: string): Element | undefined {
+  const next = anchor.nextElementSibling
+  return next?.getAttribute('data-flyin-slot') === slotId ? next : undefined
+}
+
+function slotsFollowAnchor(anchor: Element, slotIds: string[]): boolean {
+  let cursor: Element = anchor
+  for (const slotId of slotIds) {
+    const next = childImmediatelyAfter(cursor, slotId)
+    if (!next) return false
+    cursor = next
+  }
+  return true
+}
+
+function aggregateSitsBefore(anchor: Element): boolean {
+  const previous = anchor.previousElementSibling
+  return Boolean(
+    previous?.hasAttribute(FLYIN_NAVBAR_ROOT_ATTR) && !previous.hasAttribute('data-flyin-slot'),
+  )
+}
+
+/** Flow's own sidebar row, or its dock tile. Frappe leaves the dock tile without a class. */
+export function findFlowAnchor(host: FlyinHost): Element | null {
+  if (host.kind === 'sidebar') {
+    return host.parent.querySelector(':scope > .sidebar-flow')
+  }
+
+  const byLabel = host.parent.querySelector(':scope > [aria-label="Flow"]')
+  if (byLabel) return byLabel
+
+  const icon = host.parent.querySelector(':scope > .dock-item use[href="#icon-flow"]')
+  return icon?.closest('.dock-item') ?? null
+}
+
+/** Sidebar standard-items band, or the dock tray when a pinned dock owns those controls. */
+export function findFlyinHost(): FlyinHost | null {
+  const dockOwnsUtilities =
+    document.body.classList.contains('dock-pinned') &&
+    document.body.classList.contains('dock-active')
+
+  if (dockOwnsUtilities) {
+    const dock = hostFrom('.dock-utilities', 'dock')
+    if (dock) return dock
+  }
+
+  return hostFrom('.standard-items-band', 'sidebar') ?? hostFrom('.dock-utilities', 'dock')
+}
+
+export function getDeskNavbarNav(): HTMLElement | null {
+  return findFlyinHost()?.parent ?? null
+}
+
+function flyinTriggerElement(item: Element): HTMLElement | null {
+  if (item.classList.contains('flyin-trigger') && item instanceof HTMLElement) return item
+  return item.querySelector<HTMLElement>('.flyin-trigger')
+}
+
 function ensureNavbarBadge(item: Element, count: number) {
-  const trigger = item.querySelector('.flyin-trigger')
+  const trigger = flyinTriggerElement(item)
   if (!trigger) return
 
   let badge = trigger.querySelector('.badge') as HTMLElement | null
@@ -149,17 +245,25 @@ function syncNavbarTriggerIcon(
   config: { title: string; icon?: string },
   deskOptions: FlyinNavbarDeskOptions,
 ) {
-  const trigger = item.querySelector<HTMLElement>('.flyin-trigger')
+  const trigger = flyinTriggerElement(item)
   if (!trigger) return
 
-  trigger.title = navbarTriggerTooltip(config.title, deskOptions)
+  const tooltip = navbarTriggerTooltip(config.title, deskOptions)
+  const label = translateFlyinText(config.title)
+  trigger.title = tooltip
+  trigger.setAttribute('aria-label', label)
+  const labelEl = trigger.querySelector('.sidebar-item-label')
+  if (labelEl) labelEl.textContent = label
 
   const iconHtml = config.icon ? getIconSvg(config.icon) : ''
   const iconEl = trigger.querySelector('svg, .icon')
+  const iconSlot = trigger.querySelector('.sidebar-item-icon, .dock-item-icon')
 
   if (iconHtml) {
     if (iconEl) {
       iconEl.outerHTML = iconHtml
+    } else if (iconSlot) {
+      iconSlot.innerHTML = iconHtml
     } else {
       trigger.insertAdjacentHTML('afterbegin', iconHtml)
     }
@@ -171,20 +275,119 @@ function syncNavbarTriggerIcon(
 function attachNavbarTriggerHandlers(
   trigger: HTMLElement,
   flyin: ReturnType<typeof useFlyin>,
+  slotId?: string,
 ) {
-  trigger.addEventListener('click', () => flyin.toggleDrawer())
+  const activate = () => {
+    if (slotId) flyin.toggle(slotId)
+    else flyin.toggleDrawer()
+  }
+  trigger.addEventListener('click', activate)
   trigger.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      flyin.toggleDrawer()
+      activate()
     }
   })
 }
 
-function removeLegacyNavbarSlotItems(navbar: Element) {
-  for (const legacyItem of navbar.querySelectorAll('[data-flyin-slot]')) {
-    legacyItem.remove()
+function removeStaleSlotItems(parent: Element, keep: Set<string>) {
+  for (const item of parent.querySelectorAll(':scope > [data-flyin-slot]')) {
+    const id = item.getAttribute('data-flyin-slot')
+    if (!id || !keep.has(id)) item.remove()
   }
+}
+
+function removeAggregateRoots(parent: Element) {
+  for (const item of parent.querySelectorAll(`:scope > [${FLYIN_NAVBAR_ROOT_ATTR}]`)) {
+    if (!item.hasAttribute('data-flyin-slot')) item.remove()
+  }
+}
+
+function setTriggerPressed(item: Element, pressed: boolean) {
+  const trigger = flyinTriggerElement(item)
+  if (!trigger) return
+  trigger.setAttribute('aria-pressed', pressed ? 'true' : 'false')
+  trigger.classList.toggle('flyin-trigger--active', pressed)
+}
+
+function removeFlyinRootsOutside(parent: Element) {
+  for (const stray of document.querySelectorAll(`[${FLYIN_NAVBAR_ROOT_ATTR}]`)) {
+    if (!parent.contains(stray)) stray.remove()
+  }
+}
+
+function createFlyinTrigger(
+  kind: FlyinHostKind,
+  display: { title: string; icon?: string },
+  deskOptions: FlyinNavbarDeskOptions,
+  flyin: ReturnType<typeof useFlyin>,
+  slotId?: string,
+): HTMLElement {
+  const tooltip = navbarTriggerTooltip(display.title, deskOptions)
+  const label = translateFlyinText(display.title)
+  const iconHtml = display.icon ? getIconSvg(display.icon) : ''
+
+  if (kind === 'dock') {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'dock-item flyin-trigger'
+    button.setAttribute(FLYIN_NAVBAR_ROOT_ATTR, 'true')
+    if (slotId) button.setAttribute('data-flyin-slot', slotId)
+    button.title = tooltip
+    button.setAttribute('aria-label', label)
+
+    const icon = document.createElement('span')
+    icon.className = 'dock-item-icon'
+    icon.innerHTML = iconHtml
+
+    const badge = document.createElement('span')
+    badge.className = 'badge'
+    badge.style.display = 'none'
+
+    button.append(icon, badge)
+    attachNavbarTriggerHandlers(button, flyin, slotId)
+    return button
+  }
+
+  const item = document.createElement('div')
+  item.className = 'sidebar-item-container'
+  item.setAttribute(FLYIN_NAVBAR_ROOT_ATTR, 'true')
+  if (slotId) item.setAttribute('data-flyin-slot', slotId)
+
+  const row = document.createElement('div')
+  row.className = 'standard-sidebar-item'
+
+  const trigger = document.createElement('a')
+  trigger.className = 'item-anchor flyin-trigger'
+  trigger.setAttribute('role', 'button')
+  trigger.tabIndex = 0
+  trigger.title = tooltip
+  trigger.setAttribute('aria-label', label)
+
+  const icon = document.createElement('span')
+  icon.className = 'sidebar-item-icon'
+  icon.innerHTML = iconHtml
+
+  const labelEl = document.createElement('span')
+  labelEl.className = 'sidebar-item-label'
+  labelEl.textContent = label
+
+  const suffix = document.createElement('span')
+  suffix.className = 'sidebar-item-suffix'
+  const badge = document.createElement('span')
+  badge.className = 'badge'
+  badge.style.display = 'none'
+  suffix.appendChild(badge)
+
+  trigger.append(icon, labelEl, suffix)
+  attachNavbarTriggerHandlers(trigger, flyin, slotId)
+  row.appendChild(trigger)
+  item.appendChild(row)
+  return item
+}
+
+function slotItemPressed(flyin: ReturnType<typeof useFlyin>, slotId: string): boolean {
+  return Boolean(flyin.isOpen?.value && flyin.activeSlot?.value === slotId)
 }
 
 export function syncNavbarRootBadge(
@@ -195,11 +398,77 @@ export function syncNavbarRootBadge(
   const navbar = getDeskNavbarNav()
   if (!navbar) return
 
-  const item = navbar.querySelector(`[${FLYIN_NAVBAR_ROOT_ATTR}]`)
+  const slotItems = navbar.querySelectorAll(':scope > [data-flyin-slot]')
+  if (slotItems.length > 0) {
+    for (const item of slotItems) {
+      const slotId = item.getAttribute('data-flyin-slot')
+      if (!slotId) continue
+      const config = flyin.getSlot(slotId)
+      if (!config) continue
+      syncNavbarTriggerIcon(item, { title: config.title, icon: config.icon }, options)
+      ensureNavbarBadge(item, config.badgeCount ?? 0)
+      setTriggerPressed(item, slotItemPressed(flyin, slotId))
+    }
+    return
+  }
+
+  const item = navbar.querySelector(`:scope > [${FLYIN_NAVBAR_ROOT_ATTR}]`)
   if (!item) return
 
   syncNavbarTriggerIcon(item, resolveNavbarTriggerDisplay(flyin.getSlots(), options), options)
   ensureNavbarBadge(item, getAggregateBadgeCount(flyin))
+  setTriggerPressed(item, Boolean(flyin.isOpen?.value))
+}
+
+function renderPerSlotIcons(
+  host: FlyinHost,
+  flyin: ReturnType<typeof useFlyin>,
+  options: FlyinNavbarDeskOptions,
+  entries: Array<[string, FlyinSlotConfig]>,
+) {
+  const anchor = host.flowAnchor
+  if (!anchor) return
+
+  removeAggregateRoots(host.parent)
+  removeStaleSlotItems(host.parent, new Set(entries.map(([id]) => id)))
+
+  let after: Element = anchor
+  for (const [slotId, config] of entries) {
+    let item = host.parent.querySelector(`:scope > [data-flyin-slot="${cssEscape(slotId)}"]`)
+    const display = { title: config.title, icon: config.icon }
+    if (!item) {
+      item = createFlyinTrigger(host.kind, display, options, flyin, slotId)
+    } else {
+      syncNavbarTriggerIcon(item, display, options)
+    }
+    after.insertAdjacentElement('afterend', item)
+    after = item
+    ensureNavbarBadge(item, config.badgeCount ?? 0)
+    setTriggerPressed(item, slotItemPressed(flyin, slotId))
+  }
+}
+
+/** True when desk rebuilt the sidebar or dock and the flyin icons are missing. */
+export function flyinNavbarNeedsRender(flyin: ReturnType<typeof useFlyin>): boolean {
+  const host = findFlyinHost()
+  if (!host) return false
+
+  const entries = sidebarSlotEntries(flyin)
+  const stray = host.parent.querySelector(`[${FLYIN_NAVBAR_ROOT_ATTR}]`)
+  if (entries.length === 0) return Boolean(stray)
+  if (!standardBandReady(host)) return Boolean(stray)
+
+  if (host.flowAnchor) {
+    return !slotsFollowAnchor(
+      host.flowAnchor,
+      entries.map(([slotId]) => slotId),
+    )
+  }
+
+  if (host.notification) return !aggregateSitsBefore(host.notification)
+
+  const search = searchAnchor(host)
+  return !search || search.nextElementSibling?.hasAttribute(FLYIN_NAVBAR_ROOT_ATTR) !== true
 }
 
 export function renderNavbarBadges(
@@ -207,53 +476,52 @@ export function renderNavbarBadges(
   deskOptions: FlyinNavbarDeskOptions = {},
 ) {
   const options = applyNavbarDeskOptions(deskOptions)
-  const navbar = getDeskNavbarNav()
+  const host = findFlyinHost()
 
-  if (!navbar) {
-    console.warn('[flyin] Desk navbar element not found for badge rendering')
+  if (!host) {
+    console.warn('[flyin] Desk sidebar or dock not found for badge rendering')
     return false
   }
 
-  if (flyin.getSlots().size === 0) {
-    removeLegacyNavbarSlotItems(navbar)
-    navbar.querySelector(`[${FLYIN_NAVBAR_ROOT_ATTR}]`)?.remove()
+  const entries = sidebarSlotEntries(flyin)
+  removeFlyinRootsOutside(host.parent)
+
+  if (!standardBandReady(host)) {
+    removeStaleSlotItems(host.parent, new Set())
+    removeAggregateRoots(host.parent)
+    return false
+  }
+
+  if (entries.length === 0) {
+    removeStaleSlotItems(host.parent, new Set())
+    removeAggregateRoots(host.parent)
     return true
   }
 
-  removeLegacyNavbarSlotItems(navbar)
+  if (host.flowAnchor) {
+    renderPerSlotIcons(host, flyin, options, entries)
+    return true
+  }
+
+  removeStaleSlotItems(host.parent, new Set())
 
   const display = resolveNavbarTriggerDisplay(flyin.getSlots(), options)
-  let item = navbar.querySelector(`[${FLYIN_NAVBAR_ROOT_ATTR}]`)
+  let item = host.parent.querySelector(`:scope > [${FLYIN_NAVBAR_ROOT_ATTR}]`)
 
   if (!item) {
-    const navItem = document.createElement('li')
-    navItem.className = 'nav-item flyin-nav-item'
-    navItem.setAttribute(FLYIN_NAVBAR_ROOT_ATTR, 'true')
-    item = navItem
-
-    const trigger = document.createElement('span')
-    trigger.className = 'flyin-trigger nav-link text-muted'
-    trigger.setAttribute('role', 'button')
-    trigger.setAttribute('tabindex', '0')
-    trigger.title = navbarTriggerTooltip(display.title, options)
-    trigger.innerHTML = `
-      ${display.icon && getIconSvg(display.icon) ? getIconSvg(display.icon) : ''}
-      <span class="badge" style="display: none;"></span>
-    `
-    attachNavbarTriggerHandlers(trigger, flyin)
-    item.appendChild(trigger)
-
-    const notifications = navbar.querySelector('.dropdown-notifications')
-    if (!notifications) {
-      navbar.insertBefore(item, navbar.firstElementChild)
-    } else {
-      navbar.insertBefore(item, notifications)
-    }
+    item = createFlyinTrigger(host.kind, display, options, flyin)
   } else {
     syncNavbarTriggerIcon(item, display, options)
   }
 
+  if (host.notification) {
+    host.parent.insertBefore(item, host.notification)
+  } else {
+    searchAnchor(host)?.insertAdjacentElement('afterend', item)
+  }
+
   ensureNavbarBadge(item, getAggregateBadgeCount(flyin))
+  setTriggerPressed(item, Boolean(flyin.isOpen?.value))
 
   return true
 }
@@ -277,36 +545,19 @@ export function updateBadgeCount(
   syncNavbarRootBadge(useFlyin(), deskOptions)
 }
 
-export const PreviewPlugin = {
-  install(app: App, options: PreviewPluginOptions = {}) {
-    const { teleportTo = 'body' } = options
-
-    if (typeof window !== 'undefined' && window.flyin?.mounted) {
-      return
-    }
-
-    app.component('FilePreview', FilePreview)
-    app.provide('filePreviewTeleport', teleportTo)
-  },
-}
-
 export const FlyinPlugin = {
   install(app: App, options: FlyinPluginOptions = {}) {
     const {
       teleportTo = 'body',
-      previewPosition = 'right',
       drawerWidth = '380px',
       drawerMode = 'overlay',
       clickToDismiss = false,
-      zIndex = { drawer: 1050, preview: 1000 },
+      zIndex = { drawer: 1050 },
       renderNavbar = false,
     } = options
 
     if (zIndex.drawer) {
       document.documentElement.style.setProperty('--flyout-z-index', String(zIndex.drawer))
-    }
-    if (zIndex.preview) {
-      document.documentElement.style.setProperty('--preview-z-index', String(zIndex.preview))
     }
     if (drawerWidth) {
       document.documentElement.style.setProperty('--flyout-width', drawerWidth)
@@ -320,7 +571,6 @@ export const FlyinPlugin = {
     app.provide('flyin', flyin)
     app.provide('flyinOptions', {
       teleportTo,
-      previewPosition,
       drawerWidth,
       drawerMode,
       zIndex,

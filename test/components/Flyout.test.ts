@@ -131,6 +131,26 @@ describe('Flyout', () => {
     expect(flyin.isOpen.value).toBe(true)
   })
 
+  it('does not close when clicking inside Flow', async () => {
+    const flyin = registerTestSlot('inbox')
+    flyin.open('inbox')
+    flyin.setClickToDismiss(true)
+
+    const flow = document.createElement('flow-launcher')
+    const chat = document.createElement('button')
+    flow.appendChild(chat)
+    document.body.appendChild(flow)
+
+    mountFlyout()
+    await Promise.resolve()
+
+    chat.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(flyin.isOpen.value).toBe(true)
+
+    flow.remove()
+  })
+
   it('does not close when clicking the navbar trigger', async () => {
     const flyin = registerTestSlot('inbox')
     flyin.open('inbox')
