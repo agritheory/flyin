@@ -36,7 +36,6 @@
     "build": "vp run compile",
     "build:lib": "vite build && cp src/styles.css dist/styles.css",
     "build:flyin": "node src/cli/run.mjs",
-    "prepare": "vp config --no-agent",
     "prepublishOnly": "yarn build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",

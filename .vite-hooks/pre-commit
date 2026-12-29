@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installed by "vp config" / "vp hooks enable" (see package.json "prepare").
+# Enable once after cloning: yarn vp config --no-agent
 # Set VP_GIT_HOOKS=0 to skip hooks when committing.
 set -e
 
